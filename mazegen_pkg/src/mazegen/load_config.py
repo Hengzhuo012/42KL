@@ -1,7 +1,6 @@
 from pydantic import BaseModel, Field, ValidationError, model_validator
 import sys
-from typing import Any
-from header_file import StrategyType
+from mazegen.header_file import StrategyType
 
 
 class Config(BaseModel):
@@ -21,16 +20,19 @@ class Config(BaseModel):
     """
 
     # Required attributes
-    width: int = Field(ge=2, le=100)
-    height: int = Field(ge=2, le=100)
+    width: int = Field(ge=2, le=50)
+    height: int = Field(ge=2, le=50)
     entry: tuple[int, int]
     exit: tuple[int, int]
-    output_file: str = Field(min_length=4, max_length=20)
+    output_file: str = Field(
+        pattern=r"^[A-Za-z0-9_.-]+$", min_length=4, max_length=20
+    )
     perfect: bool
 
     # Optional argument attributes
     strategy: StrategyType = StrategyType.DEPTH_FIRST_SEARCH
-    seed: int = 42
+    seed: int = Field(ge=0, le=9999, default=42)
+    speed: float = Field(ge=0.001, le=0.1, default=0.05)
 
     @model_validator(mode="after")
     def check_entry(self) -> "Config":
@@ -40,6 +42,10 @@ class Config(BaseModel):
             raise ValueError(
                 f"Entry {self.entry} must be within width={self.width} "
                 f"and height={self.height}"
+            )
+        if x < 0 or y < 0:
+            raise ValueError(
+                f"Entry {self.entry} must be positive value."
             )
         return self
 
@@ -57,8 +63,12 @@ class Config(BaseModel):
             )
         if x_exit >= self.width or y_exit >= self.height:
             raise ValueError(
-                f"Entry {self.entry} must be within width={self.width} "
+                f"Exit {self.exit} must be within width={self.width} "
                 f"and height={self.height}"
+            )
+        if x_exit < 0 or y_exit < 0:
+            raise ValueError(
+                f"Entry {self.exit} must be positive value."
             )
         return self
 
@@ -68,6 +78,11 @@ class Config(BaseModel):
         if self.output_file[-4:] != ".txt":
             raise ValueError(
                 f"Output file {self.output_file} must ended with '.txt'"
+            )
+        if self.output_file.startswith(('.', '-')):
+            raise ValueError(
+                f"Output file {self.output_file} cannot start with "
+                "'.' or '-'"
             )
         return self
 
@@ -81,10 +96,13 @@ def remove_comments(file_content: list[str]) -> list[str]:
     Returns:
         a list of strings without comments.
     """
+    new_content: list[str] = []
     for line in file_content:
         if line.startswith("#"):
-            file_content.remove(line)
-    return file_content
+            continue
+        else:
+            new_content.append(line)
+    return new_content
 
 
 def load_config() -> Config:
@@ -94,37 +112,46 @@ def load_config() -> Config:
         A class of Config
     """
     try:
-        with open("config.txt") as fd:
+        with open(sys.argv[1]) as fd:
             file_content = fd.read().splitlines()
         file_content = remove_comments(file_content)
-        config_dict: dict[str, Any] = {}
+        config_dict: dict[str, str] = {}
         for line in file_content:
+            if line == "":
+                continue
             key, value = line.split("=", maxsplit=1)
             config_dict[key.strip()] = value.strip()
 
-        config = Config(
-            width=config_dict["WIDTH"],
-            height=config_dict["HEIGHT"],
-            entry=config_dict["ENTRY"].split(","),
-            exit=config_dict["EXIT"].split(","),
-            output_file=config_dict["OUTPUT_FILE"],
-            perfect=config_dict["PERFECT"],
-            seed=int(config_dict.get("SEED"))
-            if config_dict.get("SEED")
-            else 42,
-            strategy=StrategyType(config_dict.get("STRATEGY"))
-            if config_dict.get("STRATEGY")
-            else StrategyType.DEPTH_FIRST_SEARCH,
+        config_values: dict[str, object] = {
+            "width": config_dict["WIDTH"],
+            "height": config_dict["HEIGHT"],
+            "entry": config_dict["ENTRY"].split(","),
+            "exit": config_dict["EXIT"].split(","),
+            "output_file": config_dict["OUTPUT_FILE"],
+            "perfect": config_dict["PERFECT"],
+        }
+        if config_dict.get("SEED"):
+            config_values["seed"] = config_dict["SEED"]
+        if config_dict.get("STRATEGY"):
+            config_values["strategy"] = config_dict["STRATEGY"]
+        if config_dict.get("SPEED"):
+            config_values["speed"] = config_dict["SPEED"]
+
+        config = Config.model_validate(config_values)
+    except FileNotFoundError as file_error:
+        print(
+            f"File Not Found, {file_error.strerror}: '{file_error.filename}'"
         )
-    except FileNotFoundError as error:
-        print(f"File Not Found, {error.strerror}: '{error.filename}'")
         sys.exit(1)
-    except ValidationError as error_list:
-        for error in error_list.errors():
-            if error["loc"]:
-                error_type = str(error["loc"][0])
+    except ValueError as e:
+        print(f'Value Error: config format {e}')
+        sys.exit()
+    except ValidationError as validation_error:
+        for detail in validation_error.errors():
+            if detail["loc"]:
+                error_type = str(detail["loc"][0])
                 print(f"{error_type.capitalize()}-", end="")
-            msg = error["msg"].removeprefix("Value error,")
+            msg = detail["msg"].removeprefix("Value error,")
             print(msg)
             sys.exit(1)
     return config
