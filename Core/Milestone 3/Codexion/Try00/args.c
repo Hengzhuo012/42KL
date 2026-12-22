@@ -6,26 +6,93 @@
 /*   By: zheng <zheng@student.42kl.edu.my>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/12/09 15:28:05 by zheng             #+#    #+#             */
-/*   Updated: 2026/12/09 15:39:34 by zheng            ###   ########.fr       */
+/*   Updated: 2026/12/14 02:47:40 by zheng            ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "header.h"
+#include "args.h"
 
-t_args	load_arguments(char **argv)
+static int	get_positive_integer_strict(char *str, int min_value)
 {
-	t_args	args;
+	int	value;
+	int	digit;
+	int	i;
 
-	args.number_of_coders = atoi(argv[1]);
-	args.time_to_burnout = atoi(argv[2]);
-	args.time_to_compile = atoi(argv[3]);
-	args.time_to_debug = atoi(argv[4]);
-	args.time_to_refactor = atoi(argv[5]);
-	args.number_of_compiles_required = atoi(argv[6]);
-	args.dongle_cooldown = atoi(argv[7]);
-	if (!strcmp(argv[8], "fifo"))
-		args.scheduler = FIFO;
-	else if (!strcmp(argv[8], "EDF"))
-		args.scheduler = EDF;
-	return (args);
+	if (!str || !str[0])
+		return (-1);
+	value = 0;
+	i = 0;
+	while (str[i])
+	{
+		if (!(str[i] >= '0' && str[i] <= '9'))
+			return (-1);
+		else
+		{
+			digit = str[i] - '0';
+			if (value > 214748364
+				|| (value == 214748364 && digit > 7))
+				return (-1);
+			value = value * 10 + digit;
+		}
+		i++;
+	}
+	if (value < min_value)
+		return (-1);
+	return (value);
+}
+
+static int	get_args_array(char **argv, int *args_array)
+{
+	int	min_value;
+	int	current_value;
+	int	i;
+
+	i = 0;
+	while (i < 7)
+	{
+		min_value = 1;
+		if (i == 6)
+			min_value = 0;
+		current_value = get_positive_integer_strict(argv[i + 1],
+				min_value);
+		if (current_value == -1)
+			return (1);
+		args_array[i] = current_value;
+		i++;
+	}
+	return (0);
+}
+
+static t_scheduler	parse_scheduler(char *str)
+{
+	if (!strcmp(str, "fifo"))
+		return (FIFO);
+	else if (!strcmp(str, "edf"))
+		return (EDF);
+	return (INVALID_SCHEDULER);
+}
+
+int	parse_arguments(int argc, char **argv, t_args *args)
+{
+	int			args_array[7];
+	t_scheduler	scheduler;
+
+	if (argc != 9 || !args)
+		return (1);
+	if (get_args_array(argv, args_array) != 0)
+		return (1);
+	scheduler = parse_scheduler(argv[8]);
+	if (scheduler == INVALID_SCHEDULER)
+		return (1);
+	else
+		args->scheduler = scheduler;
+	args->number_of_coders = args_array[0];
+	args->time_to_burnout = args_array[1];
+	args->time_to_compile = args_array[2];
+	args->time_to_debug = args_array[3];
+	args->time_to_refactor = args_array[4];
+	args->number_of_compiles_required = args_array[5];
+	args->dongle_cooldown = args_array[6];
+	return (0);
 }

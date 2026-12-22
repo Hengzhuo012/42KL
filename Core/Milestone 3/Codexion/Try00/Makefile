@@ -1,5 +1,5 @@
 NAME = codexion
-SRC = *.c
+SRC = main.c args.c simulation.c threads.c
 OBJ = $(SRC:.c=.o)
 
 CC = cc
@@ -7,11 +7,11 @@ CFLAGS = -Wall -Wextra -Werror -pthread
 
 all: $(NAME)
 
-$(NAME): $(OBJ) $(LIBFT)
-	ar rcs $(NAME) $(OBJ)
+$(NAME): $(OBJ)
+	$(CC) $(CFLAGS) $(OBJ) -o $(NAME)
 
 %.o: %.c
-	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
 	rm -f $(OBJ)
